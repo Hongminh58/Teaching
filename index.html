@@ -1421,7 +1421,7 @@ function dayDetailHTML(ds, withHead, key){
     }
     h += `<div class="day-class" style="--c:${colorOf(e.name)}">
       <div class="day-class-h"><span class="bar"></span><div style="flex:1;min-width:120px"><div class="dc-time">${slotText(e)||'Chưa đặt giờ'}${e.makeup?` <span class="pill U" style="font-size:11px">Học bù${e.makeupFrom?' cho '+ddmm(e.makeupFrom):''}</span>`:''}</div><b>${esc(e.name)}</b>
-        <div class="sub">${done}/${roster.length} đã điểm danh${e.U?` · ${e.U} nghỉ KB`:''}${e.E?` · ${e.E} nghỉ CB`:''}</div></div>
+        ${(e.U||e.E)?`<div class="sub">${[e.U?`${e.U} nghỉ KB`:'',e.E?`${e.E} nghỉ CB`:''].filter(Boolean).join(' · ')}</div>`:''}</div>
         <div style="text-align:right"><b style="color:var(--brand);display:block">${fmt(e.amount)} đ</b>
         <div class="row" style="justify-content:flex-end;margin-top:6px;gap:6px">${e.makeup?`<button class="btn sm ghost" onclick="removeMakeup('${enc}','${ds}')">Xóa buổi bù</button>`:`<button class="btn sm" onclick="openMakeup('${enc}','${ds}',true)">⇄ Dời buổi</button>`}<button class="btn sm" onclick="goStudy('${enc}','${ds}')">📘 Học tập</button><button class="btn sm" onclick="markClass('${ds}','${encodeURIComponent(e.name)}')">✓ Cả lớp có mặt</button></div></div></div>
       ${roster.length ? roster.map(s=>{ const v=s.attendance[ds]||'';
