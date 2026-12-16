@@ -547,6 +547,11 @@ code{background:var(--surface-2);border:1px solid var(--line-2);border-radius:5p
 .wg-chip.cancel{background:#fff;border:1px dashed #C8C2B8;color:#9A9286;text-decoration:line-through}
 .md.cancel{background:#fff;border:2px dashed #C8C2B8;width:9px;height:9px}
 .wl-item.cancel{opacity:.55;text-decoration:line-through}
+.st-due{display:block;width:100%;margin-top:10px;border:1px solid var(--pop-line);background:var(--pop-soft);color:var(--pop-ink);border-radius:10px;padding:8px 10px;font-size:12.5px;font-weight:700;text-align:left;cursor:pointer}
+.due-banner{margin-bottom:18px}
+.due-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)}
+.course-prog{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:13px;color:var(--ink-2)}
+.course-prog .pbar{flex:1;height:10px;min-width:80px}
 /* Bộ chọn giao diện */
 .tones{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .tone{border:2px solid var(--line);border-radius:14px;background:#fff;padding:10px;text-align:left;font-weight:600;font-size:13px}
@@ -579,7 +584,7 @@ code{background:var(--surface-2);border:1px solid var(--line-2);border-radius:5p
   <nav class="nav" id="nav">
     <button data-tab="overview" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>Lịch dạy</button>
     <button data-tab="classes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.3-4.8 6-4.8s5.2 1.6 6 4.8"/><circle cx="17" cy="9" r="2.4"/><path d="M16.5 14.3c2.3.2 4 1.6 4.5 4.2"/></svg>Lớp học</button>
-    <button data-tab="student"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg>Học viên &amp; Điểm danh</button>
+    <button data-tab="student"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.5-4 5-5.5 8-5.5s6.5 1.5 8 5.5"/></svg>Học viên &amp; Điểm danh <span class="badge hidden" id="due-badge">0</span></button>
     <button data-tab="study"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5C4 4.7 4.7 4 5.5 4H11v15H5.5A1.5 1.5 0 0 1 4 17.5z"/><path d="M20 5.5c0-.8-.7-1.5-1.5-1.5H13v15h5.5c.8 0 1.5-.7 1.5-1.5z"/><path d="M7 8h2M15 8h2M15 11h2"/></svg>Học tập</button>
     <button data-tab="revenue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/></svg>Báo cáo</button>
     <button data-tab="paused"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></svg>Tạm ngừng <span class="badge" id="paused-badge">0</span></button>
@@ -594,6 +599,7 @@ code{background:var(--surface-2);border:1px solid var(--line-2);border-radius:5p
 
   <!-- ============ TAB: LỊCH TỔNG ============ -->
   <section data-pane="overview">
+    <div id="due-banner"></div>
     <div class="card tt-card">
       <div class="tt-top"><div><div class="eyebrow">Xem nhanh</div><h2>Thời khóa biểu tuần</h2></div>
         <button class="btn sm ghost" id="tt-toggle" onclick="toggleTT()">Thu gọn</button></div>
@@ -1336,6 +1342,7 @@ function renderTab(){
   if(t==='settings') renderSettings();
   renderReceipt();
   $('paused-badge').textContent = pausedStudents().length;
+  const due=dueStudents(), db=$('due-badge'); db.textContent=due.length; db.classList.toggle('hidden',!due.length);
   renderSideToday();
 }
 function renderSideToday(){
@@ -1343,7 +1350,8 @@ function renderSideToday(){
   $('side-today').innerHTML = `<div class="st-h"><span>Hôm nay</span><b>${DOW_FULL[d.getDay()]}, ${ddmm(ds)}</b></div>`
     + (info.list.length ? info.list.map(e=>{ const sl=e.slots[0]||e.cancelSlots?.[0]; return `<button class="st-row" onclick="S.ovMode='day';S.ovDate='${ds}';switchTab('overview')"><span class="st-t">${sl&&sl.start?sl.start:'--:--'}</span><span class="dot" style="background:${colorOf(e.name)}"></span><span class="st-n">${esc(e.name)}${e.cancelled&&!e.slots.length?' (nghỉ)':e.makeup?' (bù)':''}</span></button>`; }).join('')
       : '<div class="sub" style="padding:6px 2px">Hôm nay trống lịch 🌿</div>')
-    + `<div class="st-f"><span>Học phí hôm nay</span><b>${fmt(info.amount || info.expected)} đ</b></div>`;
+    + `<div class="st-f"><span>Học phí hôm nay</span><b>${fmt(info.amount || info.expected)} đ</b></div>`
+    + (dueStudents().length ? `<button class="st-due" onclick="openDueList()">🔔 ${dueStudents().length} học viên đủ buổi – cần chốt kỳ</button>` : '');
 }
 function refresh(){ save(); renderTab(); }
 
@@ -1480,6 +1488,7 @@ function renderTimetable(){
   el.innerHTML=`<div class="wg-wrap"><div class="wg">${h}</div></div>`;
 }
 function renderOverview(){
+  renderDueBanner();
   renderTimetable();
   const m=S.ovMode||'day', ds=S.ovDate||todayStr(), today=todayStr();
   document.querySelectorAll('#ov-seg button').forEach(b=>b.classList.toggle('on', b.dataset.m===m));
@@ -1553,15 +1562,35 @@ function renderMonthView(ds){
   const legend = S.classes.map(c=>`<span><i class="md done" style="--c:${c.color}"></i>${esc(c.name)}</span>`).join('');
   $('ov-body').innerHTML = `<div class="mgrid">${MON_ORDER.map(i=>`<div class="mc-dow ${i===0?'sun':''}">${DOW[i]}</div>`).join('')}${cells}</div><div class="ov-key">${legend}</div>`;
 }
+/* ---- Đủ buổi trong khóa → nhắc chốt kỳ ---- */
+function courseProgress(s){
+  if(!s || s.status==='paused' || s.feeMode!=='package') return null;
+  const n=Math.max(1,s.sessionsPerCourse||8), used=Object.values(s.attendance||{}).filter(v=>v==='P'||v==='U').length;
+  return {used, n, done:used>=n, near:used===n-1};
+}
+function dueStudents(){ return activeStudents().filter(s=>courseProgress(s)?.done); }
+function checkDue(s, before){ const c=courseProgress(s); if(c && c.done && !before) toast(`🔔 ${s.name} đã học đủ ${c.used}/${c.n} buổi – nhớ chốt kỳ & sang khóa mới`); }
+function openDueList(){
+  const list=dueStudents(); if(!list.length) return;
+  openModal(`<h3>🔔 Học viên đã đủ buổi</h3><p class="sub" style="margin:6px 0 12px">Đã học đủ số buổi của khóa (tính cả buổi nghỉ không báo). Bấm “Chốt kỳ” để cất vào Lịch sử và bắt đầu khóa mới.</p>
+    ${list.map(s=>{ const c=courseProgress(s); return `<div class="due-row"><div style="flex:1;min-width:0"><b>${esc(s.name)}</b><div class="sub">${esc(s.className)} · ${c.used}/${c.n} buổi · ${s.paid?'đã đóng':'chưa đóng'}${s.nextPaid?' · đã đóng trước khóa sau':''}</div></div>
+      <button class="btn sm primary" onclick="closeModal();S.activeId='${s.id}';switchTab('student');setTimeout(confirmCloseTerm,50)">Chốt kỳ</button></div>`; }).join('')}
+    <div class="acts"><button class="btn" onclick="closeModal()">Đóng</button></div>`);
+}
+function renderDueBanner(){
+  const el=$('due-banner'); if(!el) return; const list=dueStudents();
+  el.innerHTML = list.length ? `<div class="banner pause due-banner"><div style="flex:1">🔔 <b>${list.length} học viên đã học đủ buổi</b>: ${list.slice(0,4).map(s=>esc(s.name)).join(', ')}${list.length>4?'…':''} – cần chốt kỳ & sang khóa mới.</div><button class="btn sm primary" onclick="openDueList()">Xem & chốt</button></div>` : '';
+}
 function setAtt(id, ds, v){
-  const s=S.students.find(x=>x.id===id); if(!s) return;
+  const s=S.students.find(x=>x.id===id); if(!s) return; const before=courseProgress(s)?.done;
   if(!v || s.attendance[ds]===v) delete s.attendance[ds]; else s.attendance[ds]=v;
-  refresh();
+  refresh(); checkDue(s, before);
 }
 function markClass(ds, enc){
   const name=decodeURIComponent(enc);
-  activeStudents().filter(s=>(s.className||'Chưa phân lớp')===name).forEach(s=>{ if(!s.attendance[ds]) s.attendance[ds]='P'; });
-  refresh(); toast(`Đã điểm danh có mặt cả ${name}`);
+  const newly=[];
+  activeStudents().filter(s=>(s.className||'Chưa phân lớp')===name).forEach(s=>{ const b=courseProgress(s)?.done; if(!s.attendance[ds]) s.attendance[ds]='P'; if(!b && courseProgress(s)?.done) newly.push(s.name); });
+  refresh(); toast(newly.length ? `Đã điểm danh cả ${name} · 🔔 ${newly.join(', ')} đã đủ buổi – nhớ chốt kỳ` : `Đã điểm danh có mặt cả ${name}`);
 }
 const isNoTime = sl => { const a=toMin(sl.start), b=toMin(sl.end); return a==null||b==null||b<=a; };
 function removeSlot(cid, i){ const c=S.classes.find(x=>x.id===cid); if(!c||i<0) return; const sl=c.slots[i]; c.slots.splice(i,1); refresh(); toast(`Đã bỏ ${c.name} – ${DOW_FULL[sl.dow]}`); }
@@ -1645,14 +1674,24 @@ function changeStudentClass(v){
   renderStudentSelect(); renderStudentCal();
 }
 
+function renderStudentBanner(){
+  const s=cur(); if(!s) return;
+  $('stu-pause-banner').innerHTML = (s.status==='paused'
+    ? `<div class="banner pause" style="margin-bottom:14px"><i class="fa-regular fa-circle-pause"></i><div style="flex:1"><b>Đang tạm ngừng</b> từ ${s.pause?.date?ddmmyyyy(s.pause.date):'—'} · còn <b>${s.pause?.remaining||0} buổi</b> đã đóng. Không tính vào tổng học phí.</div><button class="btn sm" onclick="confirmResume('${s.id}')">Cho học lại</button></div>` : ''
+    + (s.nextPaid ? `<div class="banner info" style="margin-bottom:14px"><div style="flex:1">💰 <b>Đã đóng trước học phí khóa sau</b> ngày ${ddmmyyyy(s.nextPaid.date)}${s.nextPaid.amount?` (${fmt(s.nextPaid.amount)}đ)`:''}. Khi chốt kỳ, khóa mới sẽ tự đánh dấu <b>Đã đóng</b>.</div><button class="btn sm" onclick="clearNextPaid()">Bỏ</button></div>` : ''))
+    + courseBanner(s);
+}
+function courseBanner(s){
+  const c=courseProgress(s); if(!c) return '';
+  if(c.done) return `<div class="banner pause" style="margin-bottom:14px"><div style="flex:1">🔔 <b>Đã học đủ ${c.used}/${c.n} buổi</b> của khóa – đến lúc chốt kỳ & sang khóa mới.</div><button class="btn sm primary" onclick="confirmCloseTerm()">Chốt kỳ ngay</button></div>`;
+  return `<div class="course-prog"><span>Tiến độ khóa: <b>${c.used}/${c.n} buổi</b>${c.near?' · <b style="color:var(--half)">còn 1 buổi</b>':''}</span><div class="pbar"><i style="width:${Math.round(c.used/c.n*100)}%"></i></div></div>`;
+}
 function renderStudent(){
   renderStudentSelect();
   const s=cur(); const has=!!s;
   $('stu-form').classList.toggle('hidden',!has);
   if(!s){ $('stu-pause-banner').innerHTML='<div class="empty">Chưa có học viên. Bấm “Thêm học viên”.</div>'; return; }
-  $('stu-pause-banner').innerHTML = s.status==='paused'
-    ? `<div class="banner pause" style="margin-bottom:14px"><i class="fa-regular fa-circle-pause"></i><div style="flex:1"><b>Đang tạm ngừng</b> từ ${s.pause?.date?ddmmyyyy(s.pause.date):'—'} · còn <b>${s.pause?.remaining||0} buổi</b> đã đóng. Không tính vào tổng học phí.</div><button class="btn sm" onclick="confirmResume('${s.id}')">Cho học lại</button></div>` : ''
-    + (s.nextPaid ? `<div class="banner info" style="margin-bottom:14px"><div style="flex:1">💰 <b>Đã đóng trước học phí khóa sau</b> ngày ${ddmmyyyy(s.nextPaid.date)}${s.nextPaid.amount?` (${fmt(s.nextPaid.amount)}đ)`:''}. Khi chốt kỳ, khóa mới sẽ tự đánh dấu <b>Đã đóng</b>.</div><button class="btn sm" onclick="clearNextPaid()">Bỏ</button></div>` : '');
+  renderStudentBanner();
   renderStudentForm(); renderStudentCal();
   $('btn-pause').classList.toggle('hidden', s.status==='paused');
 }
@@ -1694,8 +1733,10 @@ function renderStuCounts(){
 }
 function tapStuDay(ds){
   const s=cur(); if(!s) return;
+  const before=courseProgress(s)?.done;
   if(s.attendance[ds]===S.brush) delete s.attendance[ds]; else s.attendance[ds]=S.brush;
-  save(); renderStudentCal(); renderReceipt();
+  save(); renderStudentCal(); renderReceipt(); renderStudentBanner(); checkDue(s, before);
+  const db=$('due-badge'), due=dueStudents(); db.textContent=due.length; db.classList.toggle('hidden',!due.length);
 }
 function clearStuMonth(){
   const s=cur(); if(!s) return; const p=`${S.stuY}-${pad(S.stuM+1)}-`;
