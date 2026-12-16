@@ -669,8 +669,8 @@ code{background:var(--surface-2);border:1px solid var(--line-2);border-radius:5p
           <div class="field mode-session hidden"><label>Đơn giá / buổi (đ)</label><input id="f-rate" type="number" min="0" step="1000" class="inp strong" oninput="setField('sessionRate',num(this.value));renderRateHint()"></div>
           <div class="field"><label>Phụ phí (đ)</label><input id="f-extra" type="number" min="0" step="1000" class="inp" oninput="setField('extraFee',num(this.value))"></div>
           <div class="field">
-            <label>Kỳ thu học phí</label>
-            <div class="row" style="flex-wrap:nowrap"><select id="f-month" class="inp" onchange="setPeriod()"></select><select id="f-year" class="inp" onchange="setPeriod()"></select></div>
+            <label>Kỳ học (tự động theo ngày học)</label>
+            <div id="f-period" class="inp strong" style="background:var(--surface-2);cursor:default"></div>
           </div>
           <div class="field"><label>Buổi đã đóng trước</label><input id="f-prepaid" type="number" min="0" class="inp" oninput="setField('prepaidSessions',num(this.value))"><span class="hint">Trừ vào phiếu kỳ này</span></div>
         </div>
@@ -1261,7 +1261,14 @@ function billOf(s){
   if(pre) lines.push({label:`Trừ ${pre} buổi đã đóng trước`, value:-credit, minus:true});
   return {P,U,E,rate,half,lines,sub,extra,credit,total:Math.max(0,sub+extra-credit)};
 }
-function periodText(s){ return s.feeMonth || 'Kỳ học'; }
+/* Kỳ học tự tính theo các ngày đã điểm danh; chưa có ngày nào thì dùng tháng hiện tại */
+function periodText(s){
+  const ms=[...new Set(Object.keys(s.attendance||{}).map(d=>d.slice(0,7)))].sort();
+  if(!ms.length){ const t=new Date(); return `Tháng ${t.getMonth()+1}/${t.getFullYear()}`; }
+  const [y1,m1]=ms[0].split('-').map(Number), [y2,m2]=ms[ms.length-1].split('-').map(Number);
+  if(ms.length===1) return `Tháng ${m1}/${y1}`;
+  return y1===y2 ? `Tháng ${m1}–${m2}/${y1}` : `Tháng ${m1}/${y1}–${m2}/${y2}`;
+}
 function memoOf(s){
   const m = (s.feeMonth||'').match(/(\d{1,2})(?:\/(\d{4}))?/);
   const per = m ? `T${m[1]}${m[2]?' '+m[2]:''}` : '';
@@ -1637,7 +1644,6 @@ function changeStudentClass(v){
   if(!classOf(v)){ S.classes.push({id:uid('class'),name:v,color:freshColor(),slots:[]}); save(); toast(`Đã tạo lớp mới “${v}” – đặt lịch học ở tab Lịch tổng`); }
   renderStudentSelect(); renderStudentCal();
 }
-function setPeriod(){ setField('feeMonth', `Tháng ${$('f-month').value}/${$('f-year').value}`); }
 
 function renderStudent(){
   renderStudentSelect();
@@ -1657,10 +1663,7 @@ function renderStudentForm(){
   $('f-extra').value=s.extraFee||0; $('f-prepaid').value=s.prepaidSessions||0;
   document.querySelectorAll('.mode-package').forEach(e=>e.classList.toggle('hidden',s.feeMode!=='package'));
   document.querySelectorAll('.mode-session').forEach(e=>e.classList.toggle('hidden',s.feeMode!=='session'));
-  const m=(s.feeMonth||'').match(/(\d{1,2})(?:\/(\d{4}))?/);
-  const mm = m?+m[1]:now.getMonth()+1, yy = m&&m[2]?+m[2]:now.getFullYear();
-  $('f-month').innerHTML = Array.from({length:12},(_,i)=>`<option value="${i+1}" ${i+1===mm?'selected':''}>Tháng ${i+1}</option>`).join('');
-  $('f-year').innerHTML = Array.from({length:8},(_,i)=>now.getFullYear()-2+i).map(y=>`<option ${y===yy?'selected':''}>${y}</option>`).join('');
+  $('f-period').textContent = periodText(s);
   renderRateHint();
 }
 function renderRateHint(){
@@ -1740,9 +1743,9 @@ function clearNextPaid(){ const s=cur(); confirmBox('Bỏ ghi nhận đóng trư
 function confirmCloseTerm(){
   const s=cur(); if(!s) return; const b=billOf(s), n=Object.keys(s.attendance).length;
   if(!n) return toast('Kỳ này chưa có buổi nào để chốt');
-  const sug=suggestPeriod(s.attendance)||periodText(s);
+  const sug=periodText(s);
   openModal(`<h3>Chốt kỳ & sang khóa mới</h3><p style="color:var(--ink-2);margin:8px 0 0">${esc(s.name)}: ${b.P.length} buổi có mặt, ${fmt(b.total)}đ, ${s.paid?'đã đóng':'<b>chưa đóng</b>'}. Kết quả sẽ được cất vào Lịch sử và làm sạch điểm danh để bắt đầu khóa mới.</p>
-    <div class="field" style="margin-top:12px"><label>Tên kỳ lưu vào Lịch sử</label><input id="ct-month" class="inp strong" value="${esc(sug)}"><span class="hint">Tự gợi ý theo tháng có nhiều buổi học nhất – sửa nếu cần.</span></div>
+    <div class="field" style="margin-top:12px"><label>Tên kỳ lưu vào Lịch sử</label><input id="ct-month" class="inp strong" value="${esc(sug)}"><span class="hint">Tự lấy theo các ngày học trong khóa – sửa nếu cần.</span></div>
     <div class="acts"><button class="btn" onclick="closeModal()">Hủy</button><button class="btn primary" id="ct-ok">Chốt kỳ</button></div>`);
   $('ct-ok').onclick=()=>{ const label=$('ct-month').value.trim()||sug; closeModal();
     s.history.push({month:label, className:s.className, sessions:b.P.length, attendance:{...s.attendance}, total:b.total, paid:!!s.paid, closedAt:todayStr()});
