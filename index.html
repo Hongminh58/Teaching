@@ -552,6 +552,10 @@ code{background:var(--surface-2);border:1px solid var(--line-2);border-radius:5p
 .due-row{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line-2)}
 .course-prog{display:flex;align-items:center;gap:12px;margin-bottom:14px;font-size:13px;color:var(--ink-2)}
 .course-prog .pbar{flex:1;height:10px;min-width:80px}
+.cp-chip{display:inline-block;margin-left:6px;font-size:11.5px;font-weight:700;padding:1px 8px;border-radius:999px;background:var(--surface-2);color:var(--muted);border:1px solid var(--line-2);vertical-align:middle;white-space:nowrap}
+.cp-chip.near{background:var(--half-bg);color:var(--half);border-color:#EFD3A2}
+.cp-chip.done{background:var(--present-bg);color:var(--present);border-color:#BFDCCB;cursor:pointer}
+.cp-chip.over{background:var(--danger-bg);color:var(--danger);border-color:#EBCFCA;cursor:pointer}
 /* Bộ chọn giao diện */
 .tones{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .tone{border:2px solid var(--line);border-radius:14px;background:#fff;padding:10px;text-align:left;font-weight:600;font-size:13px}
@@ -1421,7 +1425,7 @@ function dayDetailHTML(ds, withHead, key){
         <div style="text-align:right"><b style="color:var(--brand);display:block">${fmt(e.amount)} đ</b>
         <div class="row" style="justify-content:flex-end;margin-top:6px;gap:6px">${e.makeup?`<button class="btn sm ghost" onclick="removeMakeup('${enc}','${ds}')">Xóa buổi bù</button>`:`<button class="btn sm" onclick="openMakeup('${enc}','${ds}',true)">⇄ Dời buổi</button>`}<button class="btn sm" onclick="goStudy('${enc}','${ds}')">📘 Học tập</button><button class="btn sm" onclick="markClass('${ds}','${encodeURIComponent(e.name)}')">✓ Cả lớp có mặt</button></div></div></div>
       ${roster.length ? roster.map(s=>{ const v=s.attendance[ds]||'';
-        return `<div class="roster-row"><span class="nm">${esc(s.name)}</span>
+        return `<div class="roster-row"><span class="nm">${esc(s.name)} ${cpChip(s)}</span>
           <div class="seg">${['P','U','E'].map(k=>`<button class="${k} ${v===k?'on':''}" onclick="setAtt('${s.id}','${ds}','${k}')">${k==='P'?'Có mặt':k==='U'?'Nghỉ KB':'Nghỉ CB'}</button>`).join('')}
           <button title="Bỏ" onclick="setAtt('${s.id}','${ds}','')">✕</button></div>
           <span class="val">${v?fmt(valueOf(s,v))+' đ':'—'}</span></div>`; }).join('')
@@ -1566,20 +1570,26 @@ function renderMonthView(ds){
 function courseProgress(s){
   if(!s || s.status==='paused' || s.feeMode!=='package') return null;
   const n=Math.max(1,s.sessionsPerCourse||8), used=Object.values(s.attendance||{}).filter(v=>v==='P'||v==='U').length;
-  return {used, n, done:used>=n, near:used===n-1};
+  return {used, n, done:used>=n, near:used===n-1, over:Math.max(0,used-n)};
+}
+function cpChip(s){
+  const c=courseProgress(s); if(!c) return '';
+  if(c.over) return `<button class="cp-chip over" title="Bấm để chốt kỳ" onclick="S.activeId='${s.id}';confirmCloseTerm()">⚠ ${c.used}/${c.n} · vượt ${c.over}</button>`;
+  if(c.done) return `<button class="cp-chip done" title="Bấm để chốt kỳ" onclick="S.activeId='${s.id}';confirmCloseTerm()">✓ ${c.used}/${c.n} · chốt kỳ</button>`;
+  return `<span class="cp-chip ${c.near?'near':''}">${c.used}/${c.n}</span>`;
 }
 function dueStudents(){ return activeStudents().filter(s=>courseProgress(s)?.done); }
-function checkDue(s, before){ const c=courseProgress(s); if(c && c.done && !before) toast(`🔔 ${s.name} đã học đủ ${c.used}/${c.n} buổi – nhớ chốt kỳ & sang khóa mới`); }
+function checkDue(s, before){ const c=courseProgress(s); if(!c||!c.done) return; if(c.over) toast(`⚠️ ${s.name} đã vượt ${c.over} buổi (${c.used}/${c.n}) – nhớ chốt kỳ`); else if(!before) toast(`🔔 ${s.name} đã học đủ ${c.used}/${c.n} buổi – nhớ chốt kỳ & sang khóa mới`); }
 function openDueList(){
   const list=dueStudents(); if(!list.length) return;
   openModal(`<h3>🔔 Học viên đã đủ buổi</h3><p class="sub" style="margin:6px 0 12px">Đã học đủ số buổi của khóa (tính cả buổi nghỉ không báo). Bấm “Chốt kỳ” để cất vào Lịch sử và bắt đầu khóa mới.</p>
-    ${list.map(s=>{ const c=courseProgress(s); return `<div class="due-row"><div style="flex:1;min-width:0"><b>${esc(s.name)}</b><div class="sub">${esc(s.className)} · ${c.used}/${c.n} buổi · ${s.paid?'đã đóng':'chưa đóng'}${s.nextPaid?' · đã đóng trước khóa sau':''}</div></div>
+    ${list.map(s=>{ const c=courseProgress(s); return `<div class="due-row"><div style="flex:1;min-width:0"><b>${esc(s.name)}</b><div class="sub">${esc(s.className)} · ${c.used}/${c.n} buổi${c.over?` · <b style="color:var(--danger)">vượt ${c.over}</b>`:''} · ${s.paid?'đã đóng':'chưa đóng'}${s.nextPaid?' · đã đóng trước khóa sau':''}</div></div>
       <button class="btn sm primary" onclick="closeModal();S.activeId='${s.id}';switchTab('student');setTimeout(confirmCloseTerm,50)">Chốt kỳ</button></div>`; }).join('')}
     <div class="acts"><button class="btn" onclick="closeModal()">Đóng</button></div>`);
 }
 function renderDueBanner(){
   const el=$('due-banner'); if(!el) return; const list=dueStudents();
-  el.innerHTML = list.length ? `<div class="banner pause due-banner"><div style="flex:1">🔔 <b>${list.length} học viên đã học đủ buổi</b>: ${list.slice(0,4).map(s=>esc(s.name)).join(', ')}${list.length>4?'…':''} – cần chốt kỳ & sang khóa mới.</div><button class="btn sm primary" onclick="openDueList()">Xem & chốt</button></div>` : '';
+  el.innerHTML = list.length ? `<div class="banner pause due-banner"><div style="flex:1">🔔 <b>${list.length} học viên đã học đủ buổi</b>: ${list.slice(0,4).map(s=>{ const c=courseProgress(s); return esc(s.name)+(c.over?` <b style="color:var(--danger)">(vượt ${c.over})</b>`:''); }).join(', ')}${list.length>4?'…':''} – cần chốt kỳ & sang khóa mới.</div><button class="btn sm primary" onclick="openDueList()">Xem & chốt</button></div>` : '';
 }
 function setAtt(id, ds, v){
   const s=S.students.find(x=>x.id===id); if(!s) return; const before=courseProgress(s)?.done;
@@ -1784,13 +1794,20 @@ function clearNextPaid(){ const s=cur(); confirmBox('Bỏ ghi nhận đóng trư
 function confirmCloseTerm(){
   const s=cur(); if(!s) return; const b=billOf(s), n=Object.keys(s.attendance).length;
   if(!n) return toast('Kỳ này chưa có buổi nào để chốt');
-  const sug=periodText(s);
-  openModal(`<h3>Chốt kỳ & sang khóa mới</h3><p style="color:var(--ink-2);margin:8px 0 0">${esc(s.name)}: ${b.P.length} buổi có mặt, ${fmt(b.total)}đ, ${s.paid?'đã đóng':'<b>chưa đóng</b>'}. Kết quả sẽ được cất vào Lịch sử và làm sạch điểm danh để bắt đầu khóa mới.</p>
+  const cp=courseProgress(s);
+  let cut=null, carry=[];
+  if(cp && cp.over){ let k=0; for(const d of Object.keys(s.attendance).sort()){ const v=s.attendance[d]; if(v==='P'||v==='U'){ k++; if(k===cp.n){ cut=d; break; } } }
+    carry=Object.keys(s.attendance).filter(d=>d>cut).sort(); }
+  const sug=periodText(cut?{attendance:Object.fromEntries(Object.entries(s.attendance).filter(([d])=>d<=cut))}:s);
+  openModal(`<h3>Chốt kỳ & sang khóa mới</h3>${carry.length?`<div class="banner pause" style="margin-top:10px"><label class="switch" style="align-items:flex-start"><input type="checkbox" id="ct-carry" checked><span>Học viên đã học <b>${cp.used}/${cp.n} buổi</b>. Chuyển <b>${carry.length} buổi dư</b> (${carry.map(ddmm).join(', ')}) sang khóa mới – khóa cũ chỉ giữ ${cp.n} buổi đầu.</span></label></div>`:''}<p style="color:var(--ink-2);margin:8px 0 0">${esc(s.name)}: ${b.P.length} buổi có mặt, ${fmt(b.total)}đ, ${s.paid?'đã đóng':'<b>chưa đóng</b>'}. Kết quả sẽ được cất vào Lịch sử và làm sạch điểm danh để bắt đầu khóa mới.</p>
     <div class="field" style="margin-top:12px"><label>Tên kỳ lưu vào Lịch sử</label><input id="ct-month" class="inp strong" value="${esc(sug)}"><span class="hint">Tự lấy theo các ngày học trong khóa – sửa nếu cần.</span></div>
     <div class="acts"><button class="btn" onclick="closeModal()">Hủy</button><button class="btn primary" id="ct-ok">Chốt kỳ</button></div>`);
-  $('ct-ok').onclick=()=>{ const label=$('ct-month').value.trim()||sug; closeModal();
-    s.history.push({month:label, className:s.className, sessions:b.P.length, attendance:{...s.attendance}, total:b.total, paid:!!s.paid, closedAt:todayStr()});
-    const np=s.nextPaid; s.attendance={}; s.paid=!!np; s.nextPaid=null; s.prepaidSessions=0; s.extraFee=0;
+  $('ct-ok').onclick=()=>{ const label=$('ct-month').value.trim()||sug; const doCarry=carry.length && $('ct-carry')?.checked; closeModal();
+    const keep = doCarry ? Object.fromEntries(Object.entries(s.attendance).filter(([d])=>d<=cut)) : {...s.attendance};
+    const rest = doCarry ? Object.fromEntries(Object.entries(s.attendance).filter(([d])=>d>cut)) : {};
+    const hb=billOf({...s, attendance:keep});
+    s.history.push({month:label, className:s.className, sessions:hb.P.length, attendance:keep, total:hb.total, paid:!!s.paid, closedAt:todayStr()});
+    const np=s.nextPaid; s.attendance=rest; s.paid=!!np; s.nextPaid=null; s.prepaidSessions=0; s.extraFee=0;
     const m=(label||'').match(/(\d{1,2})(?:\/(\d{4}))?/); if(m){ let mm=+m[1]+1, yy=m[2]?+m[2]:now.getFullYear(); if(mm>12){mm=1;yy++;} s.feeMonth=`Tháng ${mm}/${yy}`; }
     refresh(); toast(np?'Đã chốt kỳ – khóa mới đã đánh dấu Đã đóng (đóng trước)':'Đã chốt kỳ & chuyển vào Lịch sử');
   };
