@@ -1810,6 +1810,7 @@ function confirmCloseTerm(){
     const np=s.nextPaid; s.attendance=rest; s.paid=!!np; s.nextPaid=null; s.prepaidSessions=0; s.extraFee=0;
     const m=(label||'').match(/(\d{1,2})(?:\/(\d{4}))?/); if(m){ let mm=+m[1]+1, yy=m[2]?+m[2]:now.getFullYear(); if(mm>12){mm=1;yy++;} s.feeMonth=`Tháng ${mm}/${yy}`; }
     refresh(); toast(np?'Đã chốt kỳ – khóa mới đã đánh dấu Đã đóng (đóng trước)':'Đã chốt kỳ & chuyển vào Lịch sử');
+    setTimeout(()=>openHistReceipt(s.id, s.history.length-1), 300);
   };
 }
 
@@ -1932,9 +1933,8 @@ function renderHistory(){
       <td style="max-width:360px">${dates||'<span class="sub">—</span>'}</td>
       <td class="num" style="white-space:nowrap">${ed?`<input type="number" step="1000" class="inp he he-num" value="${h.total??''}" onchange="histSet(${ref},'total',this.value===''?null:Math.max(0,parseInt(this.value,10)||0))">`:(h.total!=null?`<b>${fmt(h.total)}đ</b>`:'—')}
         <div style="margin-top:4px">${ed?`<button class="pill ${h.paid?'paid':'unpaid'}" style="border:0;cursor:pointer" onclick="histSet(${ref},'paid',${!h.paid})">${h.paid?'✓ Đã đóng':'Chưa đóng'}</button>`:(h.paid!=null?`<span class="pill ${h.paid?'paid':'unpaid'}">${h.paid?'Đã đóng':'Chưa đóng'}</span>`:'')}</div></td>
-      ${ed?`<td><button class="btn sm danger" title="Xóa dòng này" onclick="deleteHistory(${ref})">Xóa</button></td>`:''}</tr>`;
+      <td style="white-space:nowrap">${ed?`<button class="btn sm danger" title="Xóa dòng này" onclick="deleteHistory(${ref})">Xóa</button>`:`<button class="btn sm" title="Xem & tải lại phiếu học phí của khóa này" onclick="openHistReceipt(${ref})">🖼 Phiếu</button>`}</td></tr>`;
   }).join('') || `<tr><td colspan="7" class="empty">Chưa có khóa nào được chốt. Dùng “Chốt kỳ &amp; sang khóa mới” ở tab Học viên.</td></tr>`;
-  document.querySelector('#hist-body').closest('table').querySelector('thead tr th:last-child').style.display = ed?'':'none';
 }
 function histSet(id,i,k,v){ const h=S.students.find(s=>s.id===id).history[i]; if(typeof v==='string'){ v=v.trim(); if(!v) return; } h[k]=v; save(); if(k==='paid') setTimeout(renderHistory,0); }
 function histRemoveDate(id,i,d){ const h=S.students.find(s=>s.id===id).history[i]; delete h.attendance[d]; h.sessions=splitAtt(h.attendance).P.length; save(); setTimeout(renderHistory,0); }
@@ -1963,11 +1963,8 @@ function exportWord(){
 /* =====================================================================
    PHIẾU HỌC PHÍ + QR + TIN NHẮN
    ===================================================================== */
-function renderReceipt(){
-  const s=cur(), el=$('receipt'); const st=S.settings;
-  $('brand-title').textContent = st.brandName || DEFAULT_SETTINGS.brandName;
-  $('toggle-qr').checked = st.showQR!==false;
-  if(!s){ el.innerHTML='<div class="empty">Chưa chọn học viên</div>'; $('msg-out').value=''; return; }
+function receiptHTML(s, periodLabel){
+  const st=S.settings;
   const b=billOf(s), paused=s.status==='paused', bank=bankInfo(st.bankCode);
   const memo='';
   const brand = st.brandName || DEFAULT_SETTINGS.brandName;
@@ -1985,8 +1982,8 @@ function renderReceipt(){
       <div class="rc-total"><span>${s.nextPaid?'Học phí khóa này':'Tổng cần đóng'}</span><b>${fmt(b.total)} đ</b></div>`;
   }
   const showPay = !paused && !s.nextPaid && st.showQR!==false && b.total>0;
-  el.innerHTML = `
-    <div class="rc-head"><div class="rc-brand">${esc(brand)}</div><div class="rc-title">${paused?'Phiếu Bảo Lưu':'Phiếu Học Phí'}</div><div class="rc-period">${esc(periodText(s))}</div></div>
+  const html = `
+    <div class="rc-head"><div class="rc-brand">${esc(brand)}</div><div class="rc-title">${paused?'Phiếu Bảo Lưu':'Phiếu Học Phí'}</div><div class="rc-period">${esc(periodLabel||periodText(s))}</div></div>
     <div class="rc-body">
       <div class="rc-who"><div><small>Học sinh</small><b>${esc(s.name)}</b></div><div class="r"><small>Lớp</small><b>${esc(s.className||'')}</b></div></div>
       ${body}
@@ -1997,8 +1994,28 @@ function renderReceipt(){
         <div class="info"><small>Ngân hàng</small><b>${esc(bank?bank.name:st.bankCode)}</b><small>Số tài khoản</small><b>${esc(st.bankAccNo)}</b><small>Chủ tài khoản</small><b>${esc(st.bankAccOwner)}</b></div></div>` : ''}
       ${st.receiptFooter?`<div class="rc-foot">${esc(st.receiptFooter)}</div>`:''}
     </div>`;
-  renderMessage(s,b,memo);
+  return {html, b, memo};
 }
+function renderReceipt(){
+  const s=cur(), el=$('receipt'), st=S.settings;
+  $('brand-title').textContent = st.brandName || DEFAULT_SETTINGS.brandName;
+  $('toggle-qr').checked = st.showQR!==false;
+  if(!s){ el.innerHTML='<div class="empty">Chưa chọn học viên</div>'; $('msg-out').value=''; return; }
+  const r=receiptHTML(s); el.innerHTML=r.html; renderMessage(s,r.b,r.memo);
+}
+/* Xuất lại phiếu của một khóa đã chốt (trong Lịch sử) */
+function histStudent(id,i){ const s=S.students.find(x=>x.id===id), h=s.history[i];
+  return {s, h, v:{...s, attendance:{...(h.attendance||{})}, className:h.className||s.className, status:'active', nextPaid:null, prepaidSessions:0, extraFee:0, paid:!!h.paid}}; }
+function openHistReceipt(id,i){
+  const {h,v}=histStudent(id,i), r=receiptHTML(v, h.month);
+  S._histRc={id,i};
+  openModal(`<h3>Phiếu học phí – ${esc(v.name)}</h3><p class="sub" style="margin:4px 0 12px">Khóa đã chốt: ${esc(h.month||'')}. Bấm <b>Tải ảnh phiếu</b> để gửi phụ huynh – sau này vẫn xuất lại được ở mục Lịch sử → 🖼 Phiếu.</p>
+    <div class="receipt-stage" style="padding:14px 8px"><div id="receipt-h" class="receipt">${r.html}</div></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">Đóng</button><button class="btn" onclick="copyHistMsg()">Copy tin nhắn</button><button class="btn primary" onclick="exportReceipt('download','receipt-h')">Tải ảnh phiếu</button></div>`);
+}
+function copyHistMsg(){ const {id,i}=S._histRc||{}; if(id==null) return; const {h,v}=histStudent(id,i), r=receiptHTML(v,h.month);
+  const keep=$('msg-out').value; renderMessage(v,r.b,r.memo); let t=$('msg-out').value; $('msg-out').value=keep;
+  t=t.replace(/Kỳ học: .*/, 'Kỳ học: '+(h.month||'')); copyText(t).then(ok=>ok&&toast('📋 Đã copy tin nhắn')); }
 function renderMessage(s,b,memo){
   const st=S.settings, bank=bankInfo(st.bankCode);
   if(s.status==='paused'){
@@ -2286,14 +2303,15 @@ async function exportReport(){
   }catch(e){ console.error(e); toast('❌ Không tạo được ảnh'); }
 }
 
-async function exportReceipt(mode){
+async function exportReceipt(mode, elId){
   if(typeof html2canvas!=='function') return toast('Chưa tải được thư viện tạo ảnh – kiểm tra mạng');
   toast('Đang tạo ảnh…');
   try{
     if(document.fonts && document.fonts.ready) await document.fonts.ready;
-    const canvas = await html2canvas($('receipt'), {scale:3, backgroundColor:'#FFFDF9', useCORS:true, logging:false});
+    const canvas = await html2canvas($(elId||'receipt'), {scale:3, backgroundColor:'#FFFDF9', useCORS:true, logging:false});
     const blob = await new Promise(r=>canvas.toBlob(r,'image/png'));
-    const name = fileBase()+'.png';
+    let name = fileBase()+'.png';
+    if(elId==='receipt-h' && S._histRc){ const {v,h}=histStudent(S._histRc.id,S._histRc.i); name=noAccent(`Phieu_hoc_phi_${v.name}_${h.month||''}`).replace(/[^A-Za-z0-9]+/g,'_').replace(/_+$/,'')+'.png'; }
     if(mode==='share'){
       const file = new File([blob], name, {type:'image/png'});
       if(navigator.canShare && navigator.canShare({files:[file]})){
