@@ -556,6 +556,11 @@ code{background:var(--surface-2);border:1px solid var(--line-2);border-radius:5p
 .cp-chip.near{background:var(--half-bg);color:var(--half);border-color:#EFD3A2}
 .cp-chip.done{background:var(--present-bg);color:var(--present);border-color:#BFDCCB;cursor:pointer}
 .cp-chip.over{background:var(--danger-bg);color:var(--danger);border-color:#EBCFCA;cursor:pointer}
+.cc-students{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0 22px}
+.cc-st{border:1px solid var(--line);background:var(--surface-2);border-radius:999px;padding:4px 10px;font-size:12.5px;font-weight:600;cursor:pointer;color:var(--ink)}
+.cc-st span{color:var(--muted);margin-left:2px}
+.cc-st:hover{border-color:var(--c);background:#fff}
+.cc-acts{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 0 22px}
 /* Bộ chọn giao diện */
 .tones{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
 .tone{border:2px solid var(--line);border-radius:14px;background:#fff;padding:10px;text-align:left;font-weight:600;font-size:13px}
@@ -1612,12 +1617,35 @@ function renderClassList(){
   const nt=S.classes.reduce((a,c)=>a+(c.slots||[]).filter(isNoTime).length,0), bt=$('btn-clean-notime');
   if(bt){ bt.classList.toggle('hidden',!nt); bt.textContent=`Bỏ ${nt} buổi chưa đặt giờ`; }
   $('class-list').innerHTML = S.classes.map(c=>{
-    const n=activeStudents().filter(s=>s.className===c.name).length, np=pausedStudents().filter(s=>s.className===c.name).length;
+    const act=S.students.filter(s=>s.className===c.name&&s.status!=='paused').sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+    const np=pausedStudents().filter(s=>s.className===c.name).length;
     const sl=(c.slots||[]).slice().sort((a,b)=>((+a.dow+6)%7)-((+b.dow+6)%7)).map(x=>`${DOW[x.dow]}${x.start?' '+x.start+(x.end?'–'+x.end:''):''}`).join(' · ')||'Chưa có lịch';
-    return `<div class="class-card" style="--c:${c.color}"><span class="sw"></span><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><small>${n} học sinh${np?` · ${np} tạm ngừng`:''}</small><small>${sl}</small></div>
-      <button class="btn sm ghost" onclick="openClassModal('${c.id}')">Sửa</button></div>`;
+    return `<div class="class-card" style="--c:${c.color};flex-direction:column;align-items:stretch">
+      <div style="display:flex;gap:10px;align-items:flex-start"><span class="sw"></span><div style="flex:1;min-width:0"><b>${esc(c.name)}</b><small>${act.length} học sinh${np?` · ${np} tạm ngừng`:''}</small><small>${sl}</small></div></div>
+      <div class="cc-students">${act.map(s=>`<button class="cc-st" title="Chuyển ${esc(s.name)} sang lớp khác" onclick="openMoveStudent('${s.id}')">${esc(s.name)} <span>⇄</span></button>`).join('')||'<span class="sub">Chưa có học sinh</span>'}</div>
+      <div class="cc-acts"><button class="btn sm" onclick="openClassModal('${c.id}')">✏️ Sửa giờ</button><button class="btn sm" onclick="openAddToClass('${c.id}')">＋ Học sinh</button><button class="btn sm danger" onclick="deleteClass('${c.id}')">Xóa lớp</button></div>
+    </div>`;
   }).join('') || '<div class="empty">Chưa có lớp nào.</div>';
 }
+/* Chuyển học sinh giữa các lớp */
+function openMoveStudent(id){
+  const s=S.students.find(x=>x.id===id); if(!s) return; const others=S.classes.filter(c=>c.name!==s.className);
+  if(!others.length) return toast('Chưa có lớp khác để chuyển');
+  openModal(`<h3>Chuyển lớp cho ${esc(s.name)}</h3><p class="sub" style="margin:6px 0 12px">Đang ở <b>${esc(s.className)}</b>. Điểm danh, học phí và lịch sử của học viên giữ nguyên.</p>
+    <div class="field"><label>Chuyển sang lớp</label><select id="mv-to" class="inp strong">${others.map(c=>`<option>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="acts"><button class="btn" onclick="closeModal()">Hủy</button><button class="btn primary" onclick="doMoveStudent('${id}')">Chuyển</button></div>`);
+}
+function doMoveStudent(id){ const s=S.students.find(x=>x.id===id), to=$('mv-to').value; if(!s||!to) return; s.className=to; closeModal(); refresh(); toast(`Đã chuyển ${s.name} sang ${to}`); }
+function openAddToClass(cid){
+  const c=S.classes.find(x=>x.id===cid); if(!c) return;
+  const others=S.students.filter(s=>s.className!==c.name).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  openModal(`<h3>Thêm học sinh vào ${esc(c.name)}</h3>
+    ${others.length?`<div class="field" style="margin-top:12px"><label>Chuyển học sinh có sẵn vào lớp này</label><select id="at-st" class="inp strong">${others.map(s=>`<option value="${s.id}">${esc(s.name)} – đang ở ${esc(s.className)}${s.status==='paused'?' (tạm ngừng)':''}</option>`).join('')}</select></div>
+    <div class="row" style="margin-top:8px"><button class="btn primary" onclick="doAddToClass('${cid}')">Chuyển vào lớp</button></div><div class="divider"></div>`:''}
+    <p class="sub" style="margin:0 0 8px">Hoặc tạo học sinh mới trong lớp này:</p>
+    <div class="acts" style="justify-content:flex-start;margin-top:0"><button class="btn" onclick="openAddStudent('${encodeURIComponent(c.name)}')">＋ Học sinh mới</button><span class="spacer"></span><button class="btn ghost" onclick="closeModal()">Đóng</button></div>`);
+}
+function doAddToClass(cid){ const c=S.classes.find(x=>x.id===cid), s=S.students.find(x=>x.id===$('at-st').value); if(!c||!s) return; s.className=c.name; closeModal(); refresh(); toast(`Đã chuyển ${s.name} vào ${c.name}`); }
 function openClassModal(id){
   const c = id ? S.classes.find(x=>x.id===id) : {id:'', name:'', color:freshColor(), slots:[{dow:1,start:'18:00',end:'19:30'}]};
   S._edit = JSON.parse(JSON.stringify(c));
@@ -1752,8 +1780,8 @@ function clearStuMonth(){
   const s=cur(); if(!s) return; const p=`${S.stuY}-${pad(S.stuM+1)}-`;
   confirmBox(`Xóa toàn bộ điểm danh tháng ${S.stuM+1}/${S.stuY} của ${esc(s.name)}?`, ()=>{ Object.keys(s.attendance).forEach(d=>{ if(d.startsWith(p)) delete s.attendance[d]; }); refresh(); }, 'Xóa', true);
 }
-function openAddStudent(){
-  const def = S.classes[0]?.name || '';
+function openAddStudent(encCls){
+  const def = encCls ? decodeURIComponent(encCls) : (S.classes[0]?.name || '');
   openModal(`<h3>Thêm học viên</h3>
     <div class="grid" style="margin-top:12px">
       <div class="field"><label>Họ và tên</label><input id="n-name" class="inp strong" placeholder="VD: Nguyễn Minh Anh"></div>
